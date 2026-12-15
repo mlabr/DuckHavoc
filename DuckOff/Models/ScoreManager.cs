@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using static DuckOff.Models.GameSettings;
 
 namespace DuckOff.Models;
@@ -9,11 +10,12 @@ internal sealed class ScoreManager
 
     public int Points { get; private set; }
     public int Shots { get; private set; }
+    public int SuccessfulShots { get; private set; }
     public int Hits { get; private set; }
     public int Combo { get; private set; }
     public int BestCombo { get; private set; }
     public int Multiplier => Math.Clamp(Combo, 1, MaxMultiplier);
-    public double Accuracy => Shots == 0 ? 0 : 100.0 * Hits / Shots;
+    public double Accuracy => Shots == 0 ? 0 : 100.0 * SuccessfulShots / Shots;
 
     public void ExpireCombo(double now)
     {
@@ -21,23 +23,31 @@ internal sealed class ScoreManager
             Combo = 0;
     }
 
-    public int RecordShot(DuckType? target, double now)
+    public int RecordShot(List<DuckType> targets, double now)
     {
         Shots++;
-        ExpireCombo(now);
-        if (target is null or DuckType.White)
+        // Bílá ruší celý výstřel ještě před změnou skóre, statistik a rekordu comba.
+        if (targets.Count == 0 || targets.Contains(DuckType.White))
         {
             Combo = 0;
-        }
-        else
-        {
-            Hits++;
-            Combo++;
-            BestCombo = Math.Max(BestCombo, Combo);
-            _comboDeadline = now + ComboTimeout;
+            int penalty = targets.Count == 0 ? 0 : Profiles[(int)DuckType.White].Points;
+            Points += penalty;
+            return penalty;
         }
 
-        int gain = target is { } type ? Profiles[(int)type].Points * Multiplier : 0;
+        ExpireCombo(now);
+        SuccessfulShots++;
+        Hits += targets.Count;
+        // U souběžných zásahů získá dražší kachna vyšší násobitel bez ohledu na pořadí kreslení.
+        targets.Sort(static (a, b) => Profiles[(int)a].Points.CompareTo(Profiles[(int)b].Points));
+        int gain = 0;
+        foreach (DuckType type in targets)
+        {
+            Combo++;
+            gain += Profiles[(int)type].Points * Multiplier;
+        }
+        BestCombo = Math.Max(BestCombo, Combo);
+        _comboDeadline = now + ComboTimeout;
         Points += gain;
         return gain;
     }

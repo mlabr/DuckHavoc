@@ -29,6 +29,7 @@ internal static class GameSettings
     // Pořadí odpovídá DuckType. Váhy se při losování automaticky sečtou.
     public static readonly DuckProfile[] Profiles =
     [
+        //Color, Speed, TurnFactor, Points, Weight
         new(0x21B768, 195, 1.00,  100, 40), // zelená
         new(0x288AFF, 285, 1.40,  200, 22), // modrá
         new(0xFF4338, 195, 0.42,  300, 18), // červená
@@ -48,7 +49,7 @@ internal static class GameSettings
     public const double SpawnInterval = 0.24;
     public const double SpawnMargin = 65;
     public const double LaunchHeight = 65;
-    public const double VerticalSpeed = 330;
+    public const double VerticalSpeed = 150;//330
     public const double MinTurnInterval = 0.51;
     public const double MaxTurnInterval = 0.93;
     public const double VerticalTurnChance = 0.15;
@@ -57,6 +58,11 @@ internal static class GameSettings
     public const double MinFlightTime = 5.3;
     public const double MaxFlightTime = 8.2;
     public const double GoldFlightTime = 3;
+
+    // Pro původní bodový zásah nastav HitRadius na 0 a AllowMultipleHits na false.
+    public const double HitRadius = 25;
+    public static readonly bool AllowMultipleHits = true;
+    public static readonly bool ShowHitArea = false;
     public const double ScareRadius = 195;
     public const double ScareDuration = 0.42;
     public const double ScareSpeedFactor = 1.65;

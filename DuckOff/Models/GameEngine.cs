@@ -11,6 +11,7 @@ internal sealed class GameEngine
 {
     private readonly Random _random;
     private readonly List<Duck> _ducks = new(16);
+    private readonly List<DuckType> _hitTypes = new(10);
     private double _lastTick;
     private double _nextSpawn;
     private double _deadline;
@@ -31,6 +32,7 @@ internal sealed class GameEngine
     public void Reset()
     {
         _ducks.Clear();
+        _hitTypes.Clear();
         Score = new ScoreManager();
         _lastTick = Elapsed = 0;
         _deadline = RoundDuration;
@@ -102,23 +104,28 @@ internal sealed class GameEngine
         if (Ended)
             return null;
 
-        Duck? target = null;
+        _hitTypes.Clear();
+        Point hitPosition = point;
         for (int i = _ducks.Count - 1; i >= 0; i--)
         {
-            if (_ducks[i].Contains(point, sprites))
-            {
-                target = _ducks[i];
-                target.Hit(now);
+            Duck duck = _ducks[i];
+            if (!duck.IntersectsShot(point, HitRadius, sprites))
+                continue;
+
+            _hitTypes.Add(duck.Type);
+            hitPosition = duck.Position;
+            duck.Hit(now);
+            if (!AllowMultipleHits)
                 break;
-            }
         }
 
-        if (target is null)
+        if (_hitTypes.Count == 0)
             _deadline -= MissPenalty;
-        int points = Score.RecordShot(target?.Type, now);
+        int points = Score.RecordShot(_hitTypes, now);
         foreach (Duck duck in _ducks)
             duck.Scare(point, now);
 
-        return new ShotResult(target?.Position ?? point, now, Score.Combo, points);
+        // Při vícenásobném zásahu zobrazíme jediný součet uprostřed kruhu.
+        return new ShotResult(_hitTypes.Count == 1 ? hitPosition : point, now, Score.Combo, points);
     }
 }

@@ -35,7 +35,8 @@ internal sealed class GameOverlay : IDisposable
 
         _points.Draw(context, game, game.Score.Points);
         _timer.Draw(context, game, (int)Math.Ceiling(game.Remaining * 10));
-        _combo.Draw(context, game, game.Score.Combo);
+        if (game.Score.Combo >= 2)
+            _combo.Draw(context, game, game.Score.Combo);
         _wave.Draw(context, game, game.Wave);
         _white.Draw(context, game, 0);
     }
@@ -75,10 +76,10 @@ internal sealed class GameOverlay : IDisposable
         using var prompt = new TextLayout("Mezerníkem spustíš další kolo", Bold, 18, Brushes.White);
         DrawCentered(context, title, Width / 2, 157);
         DrawCentered(context, points, Width / 2, 205);
-        DrawStat("Úspěšné zásahy", score.Hits.ToString(), 277);
-        DrawStat("Výstřely", score.Shots.ToString(), 310);
+        DrawStat("Bodované kachny", score.Hits.ToString(), 277);
+        DrawStat("Úspěšné výstřely / celkem", $"{score.SuccessfulShots} / {score.Shots}", 310);
         DrawStat("Úspěšnost", score.Accuracy.ToString("0.#", Czech) + " %", 343);
-        DrawStat("Nejvyšší combo", score.BestCombo.ToString(), 376);
+        DrawStat("Nejvyšší combo", score.BestCombo >= 2 ? score.BestCombo.ToString() : "—", 376);
         DrawCentered(context, prompt, Width / 2, 443);
 
         void DrawStat(string label, string value, double y)

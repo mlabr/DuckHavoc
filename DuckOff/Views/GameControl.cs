@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Media.Immutable;
 using DuckOff.Models;
 using DuckOff.ViewModels;
 
@@ -15,6 +16,8 @@ public sealed class GameControl : Control
 {
     private static readonly Rect SpriteRect = new(-GameSettings.Anchor, -GameSettings.Anchor,
         GameSettings.FrameSize, GameSettings.FrameSize);
+    private static readonly ImmutablePen HitAreaPen = new(0xCC121E37, 1.5);
+    private Point? _pointer;
     private readonly Stopwatch _clock = new();
     private readonly List<FloatingText> _effects = new(8);
     private TopLevel? _window;
@@ -101,6 +104,19 @@ public sealed class GameControl : Control
             _clock.Stop();
     }
 
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (GameSettings.ShowHitArea)
+            _pointer = e.GetPosition(this);
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _pointer = null;
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
@@ -140,6 +156,12 @@ public sealed class GameControl : Control
                 context.DrawImage(_sprites.GetImage(duck), SpriteRect);
         }
 
+        if (!_game.Ended && _pointer is { } center && center.Y < GameSettings.SkyHeight)
+        {
+            using var clip = context.PushClip(new Rect(0, 0, GameSettings.Width, GameSettings.SkyHeight));
+            context.DrawEllipse(null, HitAreaPen, center, GameSettings.HitRadius, GameSettings.HitRadius);
+        }
+
         _overlay.DrawHud(context, _game);
         foreach (FloatingText effect in _effects)
             effect.Draw(context, _game.Elapsed);
@@ -166,6 +188,7 @@ public sealed class GameControl : Control
         _tick = null;
         _window = null;
         _game = null;
+        _pointer = null;
         _effects.Clear();
         _overlay?.Dispose();
         _overlay = null;

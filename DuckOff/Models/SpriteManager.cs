@@ -69,6 +69,26 @@ internal sealed class SpriteManager : IDisposable
     public bool IsOpaque(int frame, bool mirrored, int x, int y) =>
         (uint)x < FrameSize && (uint)y < FrameSize && _masks[frame, mirrored ? 1 : 0][y * FrameSize + x];
 
+    public bool IntersectsCircle(int frame, bool mirrored, Point center, double radius, Rect visible)
+    {
+        bool[] mask = _masks[frame, mirrored ? 1 : 0];
+        int top = Math.Max(0, (int)Math.Floor(Math.Max(visible.Top, center.Y - radius)));
+        int bottom = Math.Min(FrameSize, (int)Math.Ceiling(Math.Min(visible.Bottom, center.Y + radius)));
+
+        // Pro každý řádek stačí ověřit úsek masky, do kterého zasahuje kruh.
+        // Vzdálenost měříme od nejbližšího okraje pixelu, aby se započítal i částečný překryv.
+        for (int y = top; y < bottom; y++)
+        {
+            double dy = Math.Clamp(center.Y, y, y + 1) - center.Y;
+            double halfWidth = Math.Sqrt(Math.Max(0, radius * radius - dy * dy));
+            int left = Math.Max(0, (int)Math.Floor(Math.Max(visible.Left, center.X - halfWidth)));
+            int right = Math.Min(FrameSize, (int)Math.Ceiling(Math.Min(visible.Right, center.X + halfWidth)));
+            if (left < right && mask.AsSpan(y * FrameSize + left, right - left).Contains(true))
+                return true;
+        }
+        return false;
+    }
+
     private static byte[] ReadPixels(Bitmap sheet)
     {
         // Avalonia převede nativní formát platformy na BGRA s oddělenou alfou.

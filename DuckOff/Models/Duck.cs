@@ -49,15 +49,20 @@ internal sealed class Duck
         }
     }
 
-    public bool Contains(Point shot, SpriteManager sprites)
+    public bool IntersectsShot(Point shot, double radius, SpriteManager sprites)
     {
-        if (!IsActive)
+        if (!IsActive || Math.Abs(shot.X - Position.X) > Radius + radius ||
+            Math.Abs(shot.Y - Position.Y) > Radius + radius)
             return false;
 
-        Point local = Transform.Invert().Transform(shot);
-        int x = (int)Math.Floor(local.X + Anchor);
-        int y = (int)Math.Floor(local.Y + Anchor);
-        return sprites.IsOpaque(Frame, Mirrored, x, y);
+        Matrix toMask = Transform.Invert() * Matrix.CreateTranslation(Anchor, Anchor);
+        Point center = toMask.Transform(shot);
+        if (radius <= 0)
+            return sprites.IsOpaque(Frame, Mirrored, (int)Math.Floor(center.X), (int)Math.Floor(center.Y));
+
+        // Při vzletu a odletu se počítá pouze viditelná část snímku.
+        Rect sky = new Rect(0, 0, Width, SkyHeight).TransformToAABB(toMask);
+        return sprites.IntersectsCircle(Frame, Mirrored, center, radius / DuckScale, sky);
     }
 
     public void Hit(double now)

@@ -18,16 +18,19 @@ internal sealed class FloatingText
     private readonly double _born;
     private readonly Point _origin;
     private readonly Geometry _title;
+    private readonly IBrush _titleColor;
     private readonly Geometry? _points;
 
     public FloatingText(ShotResult shot)
     {
         _born = shot.Time;
-        string title = shot.Combo > 0 ? $"Combo {shot.Combo}"
+        string title = shot.Combo >= 2 ? $"Combo {shot.Combo}"
+            : shot.Combo == 1 ? $"+{shot.Points}"
             : shot.Points < 0 ? $"−{Math.Abs(shot.Points)}"
             : $"−{MissPenalty.ToString("0.##", GameOverlay.Czech)} s";
+        _titleColor = shot.Combo > 0 ? Yellow : Red;
         _title = CreateText(title, Comic, 30);
-        if (shot.Combo > 0)
+        if (shot.Combo >= 2)
             _points = CreateText($"+{shot.Points}", GameOverlay.Bold, 17);
 
         // Rezerva na největší fázi pulzu, obrys i celý výstup nápisu.
@@ -60,7 +63,7 @@ internal sealed class FloatingText
         double scale = 1 + (MaxScale - 1) * Math.Sin(Math.PI * Math.Min(1, t * 4));
         double y = _origin.Y - TextRise * t;
         using var opacity = context.PushOpacity(Math.Min(1, 3 * (1 - t)));
-        DrawLine(_title, _points == null ? Red : Yellow, Border, y, scale);
+        DrawLine(_title, _titleColor, Border, y, scale);
         if (_points != null)
             DrawLine(_points, Brushes.White, SmallBorder, y + 30, 1);
 
