@@ -2,10 +2,10 @@ using System;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
-using DuckOff.Models;
-using static DuckOff.Models.GameSettings;
+using DuckHavoc.Models;
+using static DuckHavoc.Models.GameSettings;
 
-namespace DuckOff.Views;
+namespace DuckHavoc.Views;
 
 internal sealed class FloatingText
 {

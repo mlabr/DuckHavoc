@@ -1,8 +1,8 @@
 using System;
 using Avalonia;
-using static DuckOff.Models.GameSettings;
+using static DuckHavoc.Models.GameSettings;
 
-namespace DuckOff.Models;
+namespace DuckHavoc.Models;
 
 internal enum DuckState { Spawning, Flying, Scared, Escaping, Hit, Falling, Removed }
 

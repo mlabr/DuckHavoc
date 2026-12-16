@@ -1,7 +1,7 @@
 ﻿using Avalonia;
 using System;
 
-namespace DuckOff;
+namespace DuckHavoc;
 
 sealed class Program
 {

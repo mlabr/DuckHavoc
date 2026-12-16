@@ -1,6 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 
-namespace DuckOff.ViewModels;
+namespace DuckHavoc.ViewModels;
 
 public abstract class ViewModelBase : ObservableObject
 {

@@ -1,6 +1,6 @@
-﻿using DuckOff.Models;
+﻿using DuckHavoc.Models;
 
-namespace DuckOff.ViewModels;
+namespace DuckHavoc.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {

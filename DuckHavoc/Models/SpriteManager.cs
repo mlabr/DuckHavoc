@@ -3,9 +3,9 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
-using static DuckOff.Models.GameSettings;
+using static DuckHavoc.Models.GameSettings;
 
-namespace DuckOff.Models;
+namespace DuckHavoc.Models;
 
 internal sealed class SpriteManager : IDisposable
 {
@@ -44,7 +44,7 @@ internal sealed class SpriteManager : IDisposable
 
     public SpriteManager()
     {
-        using var stream = AssetLoader.Open(new Uri("avares://DuckOff/Assets/ducks.png"));
+        using var stream = AssetLoader.Open(new Uri("avares://DuckHavoc/Assets/ducks.png"));
         using var sheet = new Bitmap(stream);
         if (sheet.PixelSize != new PixelSize(1402, 1122))
             throw new InvalidOperationException("Obrázek ducks.png musí mít velikost 1402 × 1122 px.");

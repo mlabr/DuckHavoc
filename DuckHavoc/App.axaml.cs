@@ -1,10 +1,10 @@
 ﻿using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using DuckOff.ViewModels;
-using DuckOff.Views;
+using DuckHavoc.ViewModels;
+using DuckHavoc.Views;
 
-namespace DuckOff;
+namespace DuckHavoc;
 
 public partial class App : Application
 {

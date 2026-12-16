@@ -1,6 +1,6 @@
 using System;
 
-namespace DuckOff.Models;
+namespace DuckHavoc.Models;
 
 internal enum DuckType { Green, Blue, Red, Gold, White }
 

@@ -2,9 +2,9 @@
 using System.Diagnostics.CodeAnalysis;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
-using DuckOff.ViewModels;
+using DuckHavoc.ViewModels;
 
-namespace DuckOff;
+namespace DuckHavoc;
 
 /// <summary>
 /// Given a view model, returns the corresponding view if possible.

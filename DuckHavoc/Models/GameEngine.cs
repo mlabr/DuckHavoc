@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Avalonia;
-using static DuckOff.Models.GameSettings;
+using static DuckHavoc.Models.GameSettings;
 
-namespace DuckOff.Models;
+namespace DuckHavoc.Models;
 
 internal readonly record struct ShotResult(Point Position, double Time, int Combo, int Points);
 

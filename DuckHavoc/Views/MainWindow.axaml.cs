@@ -1,6 +1,6 @@
 ﻿using Avalonia.Controls;
 
-namespace DuckOff.Views;
+namespace DuckHavoc.Views;
 
 public partial class MainWindow : Window
 {

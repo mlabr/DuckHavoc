@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using static DuckOff.Models.GameSettings;
+using static DuckHavoc.Models.GameSettings;
 
-namespace DuckOff.Models;
+namespace DuckHavoc.Models;
 
 internal sealed class ScoreManager
 {
