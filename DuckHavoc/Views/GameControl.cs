@@ -24,6 +24,8 @@ public sealed class GameControl : Control
     private GameController? _controller;
     private SpriteManager? _sprites;
     private GameOverlay? _overlay;
+    private Landscape? _landscape;
+    private bool _preview;
     private Action<TimeSpan>? _tick;
     private bool _framePending;
 
@@ -86,6 +88,17 @@ public sealed class GameControl : Control
     private void ResetScene()
     {
         _effects.Clear();
+        // Úvodní obrazovka je náhledem následujícího kola.
+        if (_controller != null)
+        {
+            if (!_preview)
+            {
+                var previous = _landscape;
+                _landscape = new Landscape(previous);
+                previous?.Dispose();
+            }
+            _preview = _controller.Phase == RoundPhase.Ready;
+        }
         RequestFrame();
         InvalidateVisual();
     }
@@ -178,12 +191,15 @@ public sealed class GameControl : Control
 
     public override void Render(DrawingContext context)
     {
-        context.FillRectangle(GameOverlay.Sky, new Rect(Bounds.Size));
-        if (_controller == null || _sprites == null || _overlay == null)
+        if (_controller == null || _sprites == null || _overlay == null || _landscape == null)
+        {
+            context.FillRectangle(GameOverlay.Sky, new Rect(Bounds.Size));
             return;
+        }
 
         GameEngine game = _controller.Game;
         var settings = game.Settings;
+        _landscape.Draw(context, game.Elapsed);
         if (_controller.Phase == RoundPhase.Ready)
         {
             _overlay.DrawReady(context, settings, _sprites, IsOverButton);
@@ -194,6 +210,8 @@ public sealed class GameControl : Control
 
         // Po skončení zůstane za výsledky poslední skutečně vykreslená scéna.
         bool playing = _controller.Phase == RoundPhase.Playing;
+        foreach (FloatingText effect in _effects)
+            effect.DrawFeathers(context, game.Elapsed);
         var poses = playing
             ? _controller.History.Record(game.Ducks, Stopwatch.GetTimestamp())
             : _controller.History.Latest();
@@ -239,6 +257,9 @@ public sealed class GameControl : Control
         _window = null;
         _pointer = null;
         _effects.Clear();
+        _landscape?.Dispose();
+        _landscape = null;
+        _preview = false;
         _overlay?.Dispose();
         _overlay = null;
         _sprites?.Dispose();

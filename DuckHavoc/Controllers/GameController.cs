@@ -83,9 +83,10 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
         game.StartRound();
         History.Clear();
         Phase = RoundPhase.Playing;
+        // Přípravu pozadí na UI vlákně nepočítáme do času hráče.
+        SceneReset?.Invoke();
         _phaseStarted = Stopwatch.GetTimestamp();
         _clock.Restart();
-        SceneReset?.Invoke();
     }
 
     public void ShowStart()

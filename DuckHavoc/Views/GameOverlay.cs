@@ -97,9 +97,13 @@ internal sealed class GameOverlay : IDisposable
         }
 
         DrawButton(context, GameController.StartArea, "START", hover);
-        Label(context, "nebo stiskni mezerník", 400, 490, 17, Panel);
+        context.DrawRectangle(Shade, null, new Rect(290, 473, 220, 32), 10, 10);
+        Label(context, "nebo stiskni mezerník", 400, 489, 17, Brushes.White);
         if (settings.HasWarning)
-            Label(context, "Zkontroluj settings.json. Hra použila náhradní hodnoty.", 400, 526, 16, Danger);
+        {
+            context.DrawRectangle(Danger, null, new Rect(155, 511, 490, 30), 8, 8);
+            Label(context, "Zkontroluj settings.json. Hra použila náhradní hodnoty.", 400, 526, 16, Brushes.White);
+        }
 
         context.FillRectangle(Grass, new Rect(0, SkyHeight, Width, HudHeight));
         context.FillRectangle(Yellow, new Rect(0, SkyHeight, Width, 4));

@@ -14,6 +14,11 @@ internal sealed class FloatingText
     private static readonly ImmutableSolidColorBrush Red = new(0xFFFF6B60);
     private static readonly ImmutablePen Border = new(0xFF121E37, 4, lineJoin: PenLineJoin.Round);
     private static readonly ImmutablePen SmallBorder = new(0xFF121E37, 3, lineJoin: PenLineJoin.Round);
+    private static readonly Geometry Feather = Geometry.Parse("M-8,3 L-3,-3 5,-4 9,-2 5,2 1,3 2,1 -2,3 Z");
+    private static readonly Geometry Vane = Geometry.Parse("M-8,3 L9,-2 5,2 1,3 2,1 -2,3 Z");
+    private static readonly ImmutableSolidColorBrush FeatherShade = new(0xFF91B5CC);
+    private const double FeatherDuration = 0.62;
+    private readonly Point? _hit;
     private const double MaxScale = 35.0 / 30;
     private readonly double _born;
     private readonly double _duration;
@@ -26,6 +31,8 @@ internal sealed class FloatingText
     {
         _born = shot.Time;
         _duration = settings.TextDuration;
+        if (shot.Points != 0)
+            _hit = shot.Position;
         string title = shot.Combo >= 2 ? $"Combo {shot.Combo}"
             : shot.Combo == 1 ? $"+{shot.Points}"
             : shot.Points < 0 ? $"−{Math.Abs(shot.Points)}"
@@ -58,10 +65,32 @@ internal sealed class FloatingText
         new FormattedText(text, GameOverlay.Czech, FlowDirection.LeftToRight, face, size, Brushes.White)
             .BuildGeometry(default)!;
 
-    public bool IsExpired(double now) => now >= _born + _duration;
+    public bool IsExpired(double now) =>
+        now >= _born + _duration && (_hit == null || now >= _born + FeatherDuration);
+
+    public void DrawFeathers(DrawingContext context, double now)
+    {
+        double t = (now - _born) / FeatherDuration;
+        if (_hit is not { } hit || t < 0 || t >= 1)
+            return;
+
+        using var opacity = context.PushOpacity(Math.Min(1, (1 - t) * 3));
+        for (int i = 0; i < 5; i++)
+        {
+            double direction = i * Math.Tau / 5 + _born;
+            double x = hit.X + Math.Cos(direction) * 76 * t * (2 - t);
+            double y = hit.Y + (Math.Sin(direction) * 54 - 95) * t + 134 * t * t;
+            double spin = direction + (i % 2 == 0 ? 6 : -6) * t;
+            using var transform = context.PushTransform(Matrix.CreateRotation(spin) * Matrix.CreateTranslation(x, y));
+            context.DrawGeometry(Brushes.White, null, Feather);
+            context.DrawGeometry(FeatherShade, null, Vane);
+        }
+    }
 
     public void Draw(DrawingContext context, double now)
     {
+        if (now >= _born + _duration)
+            return;
         double t = Math.Clamp((now - _born) / _duration, 0, 1);
         double scale = 1 + (MaxScale - 1) * Math.Sin(Math.PI * Math.Min(1, t * 4));
         double y = _origin.Y - TextRise * t;
