@@ -77,6 +77,8 @@ public sealed class GameControl : Control
             _controller = new GameController(model.Game, _sprites);
             _controller.SceneReset += ResetScene;
             _controller.ShotProcessed += ShowFeedback;
+            _controller.HipStatusChanged += InvalidateVisual;
+            _ = _controller.RunHipAsync();
         }
         ResetScene();
     }
@@ -186,6 +188,8 @@ public sealed class GameControl : Control
         if (_controller.Phase == RoundPhase.Ready)
         {
             _overlay.DrawReady(context, settings, _sprites, IsOverButton);
+            if (_controller.HipError is { } error)
+                GameOverlay.DrawHipError(context, error);
             return;
         }
 
@@ -209,6 +213,8 @@ public sealed class GameControl : Control
             effect.Draw(context, game.Elapsed);
         if (!playing)
             _overlay.DrawResults(context, game.Score, IsOverButton);
+        if (_controller.HipError is { } message)
+            GameOverlay.DrawHipError(context, message);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)

@@ -124,6 +124,12 @@ internal sealed class GameOverlay : IDisposable
         }
     }
 
+    internal static void DrawHipError(DrawingContext context, string message)
+    {
+        context.FillRectangle(Panel, new Rect(0, 0, Width, 30));
+        Label(context, message, Width / 2, 15, 15, Yellow);
+    }
+
     private static void DrawButton(DrawingContext context, Rect area, string title, bool hover)
     {
         context.DrawRectangle(Panel, null, area.Translate(new Vector(0, 5)), 14, 14);

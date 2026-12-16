@@ -1,4 +1,7 @@
 {
+  "hipEnabled": true,
+  "ip": "127.0.0.1",
+  "port": 45101,
   "roundTimeSeconds": 45,
   "waveDuration": 10,
   "waveSpeedBonus": 18,

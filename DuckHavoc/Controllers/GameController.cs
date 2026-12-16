@@ -1,8 +1,11 @@
 using System;
 using System.Diagnostics;
+using System.Net.Sockets;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Threading;
 using DuckHavoc.Models;
+using DuckHavoc.Services;
 
 namespace DuckHavoc.Controllers;
 
@@ -20,6 +23,8 @@ public interface IGameInput
 internal sealed class GameController(GameEngine game, SpriteManager sprites) : IGameInput, IDisposable
 {
     private readonly Stopwatch _clock = new();
+    private HipReceiver? _receiver;
+    private long _phaseStarted = Stopwatch.GetTimestamp();
     private bool _disposed;
 
     public GameEngine Game => game;
@@ -29,6 +34,39 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
 
     public event Action? SceneReset;
     public event Action<ShotResult>? ShotProcessed;
+    public event Action? HipStatusChanged;
+    public string? HipError { get; private set; }
+
+    public async Task RunHipAsync()
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        if (_disposed || !game.Settings.HipEnabled || _receiver != null)
+            return;
+
+        _receiver = new HipReceiver(game.Settings);
+        try
+        {
+            await _receiver.ListenAsync(OnHipInput);
+        }
+        catch (SocketException error)
+        {
+            if (_disposed)
+                return;
+            Trace.TraceWarning("Příjem HIP: {0}", error);
+            HipError = $"HIP nedostupné (UDP {game.Settings.Port}). Hru lze ovládat myší.";
+            HipStatusChanged?.Invoke();
+        }
+    }
+
+    private void OnHipInput(Point? point, long received)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            // Událost čekající ve frontě nesmí zasáhnout do nové fáze nebo dalšího kola.
+            if (!_disposed && received >= _phaseStarted)
+                ProcessInput(point);
+        });
+    }
 
     public void StartRound()
     {
@@ -38,6 +76,7 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
 
         game.StartRound();
         Phase = RoundPhase.Playing;
+        _phaseStarted = Stopwatch.GetTimestamp();
         _clock.Restart();
         SceneReset?.Invoke();
     }
@@ -51,10 +90,13 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
         _clock.Reset();
         game.Clear();
         Phase = RoundPhase.Ready;
+        _phaseStarted = Stopwatch.GetTimestamp();
         SceneReset?.Invoke();
     }
 
-    public bool Activate(Point point)
+    public bool Activate(Point point) => ProcessInput(point);
+
+    private bool ProcessInput(Point? point)
     {
         Dispatcher.UIThread.VerifyAccess();
         if (_disposed)
@@ -64,7 +106,7 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
         if (Phase != RoundPhase.Playing)
         {
             Rect area = Phase == RoundPhase.Ready ? StartArea : ReplayArea;
-            if (!area.Contains(point))
+            if (point is not { } position || !area.Contains(position))
                 return false;
             StartRound();
             return true;
@@ -93,6 +135,7 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
         if (game.Ended)
         {
             Phase = RoundPhase.Finished;
+            _phaseStarted = Stopwatch.GetTimestamp();
             _clock.Stop();
         }
     }
@@ -100,7 +143,9 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
     public void Dispose()
     {
         _disposed = true;
+        _receiver?.Dispose();
         _clock.Stop();
+        HipStatusChanged = null;
         SceneReset = null;
         ShotProcessed = null;
     }

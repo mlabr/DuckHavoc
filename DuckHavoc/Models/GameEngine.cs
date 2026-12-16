@@ -102,10 +102,10 @@ internal sealed class GameEngine
         throw new InvalidOperationException("Zkontroluj váhy druhů kachen v GameSettings.");
     }
 
-    public ShotResult? Shoot(Point point, double now, SpriteManager sprites)
+    public ShotResult? Shoot(Point? position, double now, SpriteManager sprites)
     {
-        if (Ended || !double.IsFinite(point.X) || !double.IsFinite(point.Y) ||
-            point.X < 0 || point.X >= Width || point.Y < 0 || point.Y >= SkyHeight)
+        if (Ended || position is { } p && (!double.IsFinite(p.X) || !double.IsFinite(p.Y) ||
+            p.X < 0 || p.X >= Width || p.Y < 0 || p.Y >= SkyHeight))
             return null;
 
         // Zásah patří snímku, který hráč vidí, čas comba okamžiku stisku.
@@ -114,6 +114,14 @@ internal sealed class GameEngine
             return null;
 
         _hitTypes.Clear();
+        // HA-0199 nemá polohu. Nápis patří na plátno, kachny ale nemají odkud prchat.
+        if (position is not { } point)
+        {
+            _deadline -= Settings.MissPenalty;
+            Score.RecordShot(_hitTypes, now);
+            return new ShotResult(new Point(Width / 2, 70), now, 0, 0);
+        }
+
         Point hitPosition = point;
         for (int i = _ducks.Count - 1; i >= 0; i--)
         {

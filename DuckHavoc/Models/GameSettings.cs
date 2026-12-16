@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Text.Json;
 
 namespace DuckHavoc.Models;
@@ -35,6 +36,10 @@ internal sealed class GameSettings
         (DuckType.Blue, 400),
         (DuckType.Red, 650)
     ];
+
+    public bool HipEnabled { get; }
+    public IPAddress Address { get; } = IPAddress.Loopback;
+    public int Port { get; }
 
     // Časy jsou v sekundách, vzdálenosti v logických pixelech.
     public double RoundTimeSeconds { get; }
@@ -90,6 +95,16 @@ internal sealed class GameSettings
 
     private GameSettings(JsonElement root)
     {
+        HipEnabled = Flag(root, "hipEnabled", true);
+        Port = (int)Number(root, "port", 45101, 1, 65535, true);
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("ip", out var ip))
+        {
+            if (ip.ValueKind == JsonValueKind.String && IPAddress.TryParse(ip.GetString(), out var address))
+                Address = address;
+            else
+                HasWarning = true;
+        }
+
         RoundTimeSeconds = Number(root, "roundTimeSeconds", 60, 1, 3600);
         WaveDuration = Number(root, "waveDuration", 10, 0.1, 3600);
         WaveSpeedBonus = Number(root, "waveSpeedBonus", 18, 0, 500);
