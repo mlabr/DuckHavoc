@@ -49,7 +49,7 @@ internal sealed class FloatingText
         double bottom = _points == null ? halfHeight : 30 + _points.Bounds.Height / 2 + 4;
         _origin = new Point(
             Math.Clamp(shot.Position.X, halfWidth, Width - halfWidth),
-            Math.Clamp(shot.Position.Y, halfHeight + TextRise, SkyHeight - bottom));
+            Math.Clamp(shot.Position.Y, halfHeight + TextRise, Height - bottom));
     }
 
     private static Typeface ChooseComicFont()

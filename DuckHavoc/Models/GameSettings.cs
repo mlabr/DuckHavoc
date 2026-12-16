@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 
 namespace DuckHavoc.Models;
@@ -15,8 +16,13 @@ internal sealed class GameSettings
     // Rozměry plátna a formát dodaných snímků jsou společné pro všechny partie.
     public const int Width = 800;
     public const int Height = 600;
+    public const int MarginSize = 20;
     public const int HudHeight = 50;
-    public const int SkyHeight = Height - HudHeight;
+    public const int SurfaceWidth = Width + 2 * MarginSize;
+    public const int HudTop = Height + 2 * MarginSize;
+    public const int SurfaceHeight = HudTop + HudHeight;
+    public const int MinZoomPercent = 100;
+    public const int MaxZoomPercent = 200;
     public const int FrameSize = 320;
     public const int Anchor = FrameSize / 2;
     public const int AlphaThreshold = 100;
@@ -37,6 +43,7 @@ internal sealed class GameSettings
         (DuckType.Red, 650)
     ];
 
+    public int ZoomPercent { get; }
     public bool HipEnabled { get; }
     public int HipLatencyMs { get; }
     public IPAddress Address { get; } = IPAddress.Loopback;
@@ -73,9 +80,11 @@ internal sealed class GameSettings
     public DuckProfile[] Profiles { get; }
     public bool HasWarning { get; private set; }
 
+    private static readonly string SettingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
+
     public static GameSettings Load(string? path = null)
     {
-        path ??= Path.Combine(AppContext.BaseDirectory, "settings.json");
+        path ??= SettingsPath;
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
@@ -94,8 +103,67 @@ internal sealed class GameSettings
         }
     }
 
+    public static bool TrySaveZoom(int percent)
+    {
+        string temporary = $"{SettingsPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            string json = File.Exists(SettingsPath) ? File.ReadAllText(SettingsPath) : "{}";
+            string updated = UpdateZoom(json, Math.Clamp(percent, MinZoomPercent, MaxZoomPercent));
+            File.WriteAllText(temporary, updated);
+            File.Move(temporary, SettingsPath, overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Trace.TraceWarning("Nelze uložit zvětšení do {0}: {1}", SettingsPath, ex.Message);
+            try { File.Delete(temporary); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning("Nelze smazat {0}: {1}", temporary, cleanup.Message);
+            }
+            return false;
+        }
+    }
+
+    // Měníme jen hodnotu v kořeni JSONu. Zachováme i ruční úpravy, komentáře a formátování.
+    private static string UpdateZoom(string json, int percent)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(json);
+        var reader = new Utf8JsonReader(bytes, new JsonReaderOptions
+        {
+            AllowTrailingCommas = true,
+            CommentHandling = JsonCommentHandling.Skip
+        });
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+            throw new JsonException("Očekáván objekt nastavení.");
+
+        int insert = Encoding.UTF8.GetCharCount(bytes, 0, (int)reader.BytesConsumed);
+        int start = -1, end = -1;
+        bool hasProperties = false;
+        while (reader.Read())
+        {
+            if (reader.TokenType != JsonTokenType.PropertyName)
+                continue;
+            hasProperties = true;
+            bool zoom = reader.ValueTextEquals("zoomPercent"u8);
+            reader.Read();
+            int valueStart = (int)reader.TokenStartIndex;
+            reader.Skip();
+            if (zoom)
+            {
+                start = valueStart;
+                end = (int)reader.BytesConsumed;
+            }
+        }
+        if (start < 0)
+            return json.Insert(insert, $"\n  \"zoomPercent\": {percent}{(hasProperties ? "," : "")}");
+        return Encoding.UTF8.GetString(bytes.AsSpan(0, start)) + percent + Encoding.UTF8.GetString(bytes.AsSpan(end));
+    }
+
     private GameSettings(JsonElement root)
     {
+        ZoomPercent = (int)Number(root, "zoomPercent", MinZoomPercent, MinZoomPercent, MaxZoomPercent, true);
         HipEnabled = Flag(root, "hipEnabled", true);
         HipLatencyMs = (int)Number(root, "hipLatencyMs", 0, 0, 1000, true);
         Port = (int)Number(root, "port", 45101, 1, 65535, true);

@@ -1,4 +1,5 @@
 {
+  "zoomPercent": 100,
   "hipEnabled": true,
   "hipLatencyMs": 0,
   "ip": "127.0.0.1",

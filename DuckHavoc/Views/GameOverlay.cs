@@ -28,11 +28,28 @@ internal sealed class GameOverlay : IDisposable
     private readonly HudLabel _wave = new(563, game => $"Vlna {game.Wave}");
     private readonly HudLabel _white = new(706, game => $"Bílá  −{Math.Abs(game.Settings.Profiles[(int)DuckType.White].Points)}");
 
+    private const int HudCenter = HudTop + HudHeight / 2 + 2;
+
+    private static void DrawHudBar(DrawingContext context, double fraction)
+    {
+        context.FillRectangle(Grass, new Rect(0, HudTop, SurfaceWidth, HudHeight));
+        context.FillRectangle(Track, new Rect(0, HudTop, SurfaceWidth, 4));
+        context.FillRectangle(Yellow, new Rect(0, HudTop, SurfaceWidth * fraction, 4));
+    }
+
+    public static void DrawReadyHud(DrawingContext context, GameSettings settings)
+    {
+        DrawHudBar(context, 1);
+        string time = settings.RoundTimeSeconds.ToString("0.##", Czech);
+        string miss = settings.MissPenalty == 0 ? "bez postihu" : $"−{settings.MissPenalty.ToString("0.##", Czech)} s";
+        Label(context, $"Kolo  {time} s", SurfaceWidth / 6, HudCenter, 18, Brushes.White);
+        Label(context, $"Minutí  {miss}", SurfaceWidth / 2, HudCenter, 18, Brushes.White);
+        Label(context, $"Combo až  ×{settings.MaxMultiplier}", SurfaceWidth * 5 / 6, HudCenter, 18, Brushes.White);
+    }
+
     public void DrawHud(DrawingContext context, GameEngine game)
     {
-        context.FillRectangle(Grass, new Rect(0, SkyHeight, Width, HudHeight));
-        context.FillRectangle(Track, new Rect(0, SkyHeight, Width, 4));
-        context.FillRectangle(Yellow, new Rect(0, SkyHeight, Width * game.Remaining / game.Settings.RoundTimeSeconds, 4));
+        DrawHudBar(context, game.Remaining / game.Settings.RoundTimeSeconds);
 
         _points.Draw(context, game, game.Score.Points);
         _timer.Draw(context, game, (int)Math.Ceiling(game.Remaining * 10));
@@ -56,7 +73,7 @@ internal sealed class GameOverlay : IDisposable
                 _layout = new TextLayout(format(game), Bold, 18, Brushes.White);
                 _value = value;
             }
-            DrawCentered(context, _layout, x, SkyHeight + HudHeight / 2 + 2);
+            DrawCentered(context, _layout, MarginSize + x, HudCenter);
         }
 
         public void Dispose() => _layout?.Dispose();
@@ -104,14 +121,6 @@ internal sealed class GameOverlay : IDisposable
             context.DrawRectangle(Danger, null, new Rect(155, 511, 490, 30), 8, 8);
             Label(context, "Zkontroluj settings.json. Hra použila náhradní hodnoty.", 400, 526, 16, Brushes.White);
         }
-
-        context.FillRectangle(Grass, new Rect(0, SkyHeight, Width, HudHeight));
-        context.FillRectangle(Yellow, new Rect(0, SkyHeight, Width, 4));
-        string time = settings.RoundTimeSeconds.ToString("0.##", Czech);
-        string miss = settings.MissPenalty == 0 ? "bez postihu" : $"−{settings.MissPenalty.ToString("0.##", Czech)} s";
-        Label(context, $"Kolo  {time} s", 132, 577, 18, Brushes.White);
-        Label(context, $"Minutí  {miss}", 400, 577, 18, Brushes.White);
-        Label(context, $"Combo až  ×{settings.MaxMultiplier}", 668, 577, 18, Brushes.White);
 
         void DrawWord(Geometry word, double x, IBrush color)
         {

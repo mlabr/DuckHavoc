@@ -25,7 +25,7 @@ internal sealed class Landscape : IDisposable
         new(0xE08FB3, 0xFFC6AE, 0xD29AAB, 0x947EA0, 0x7787B8, 0xD49D69, 0x9E7067, 0x5D5274, 0xFFE3A0)
     ];
 
-    private static readonly Rect Area = new(0, 0, Width, SkyHeight);
+    private static readonly Rect Area = new(0, 0, Width, Height);
     private static readonly ImmutableSolidColorBrush Light = new(0x48FFFFFF);
     private static readonly ImmutableSolidColorBrush Mist = new(0x24FFFFFF);
     private static readonly ImmutableSolidColorBrush Shade = new(0x28142C4B);
@@ -71,8 +71,8 @@ internal sealed class Landscape : IDisposable
                 scale, 4 + 4 * scale));
         }
 
-        // Dvojnásobné rozlišení udrží ostré hrany i při zvětšení ve Viewboxu.
-        _backdrop = new RenderTargetBitmap(new PixelSize(Width * 2, SkyHeight * 2));
+        // Dvojnásobné rozlišení udrží ostré hrany i při největším zvětšení.
+        _backdrop = new RenderTargetBitmap(new PixelSize(Width * 2, Height * 2));
         using var context = _backdrop.CreateDrawingContext();
         using var supersampling = context.PushTransform(Matrix.CreateScale(2, 2));
         DrawSky(context);
@@ -123,7 +123,7 @@ internal sealed class Landscape : IDisposable
         int x = Randomizer.Next(145, 216);
         if (sun == 2 || (sun == 3 && Randomizer.Next(2) == 0))
             x = Width - x;
-        int y = sun == 3 ? 468 : Randomizer.Next(385, 422);
+        int y = Height - (sun == 3 ? 82 : Randomizer.Next(129, 166));
         using var offset = context.PushTransform(Matrix.CreateTranslation(x, y));
         var disk = Geometry.Parse("M-39,0 L-35,-17 -24,-31 -9,-38 9,-38 24,-31 35,-17 39,0 " +
             "35,17 24,31 9,38 -9,38 -24,31 -35,17 Z");
@@ -135,6 +135,8 @@ internal sealed class Landscape : IDisposable
 
     private void DrawHorizon(DrawingContext context, Horizon horizon)
     {
+        // Siluety jsou nakreslené se základnou na souřadnici 514, těsně pod břehem.
+        using var offset = context.PushTransform(Matrix.CreateTranslation(0, Height - 36 - 514));
         var far = Ink(_colors.Far);
         var near = Ink(_colors.Near);
         bool peaks = horizon == Horizon.Peaks;
@@ -195,29 +197,30 @@ internal sealed class Landscape : IDisposable
     {
         if (_terrain != Terrain.Meadow)
         {
-            context.FillRectangle(Ink(_colors.Water), new Rect(0, 509, Width, SkyHeight - 509));
-            context.FillRectangle(Light, new Rect(0, 509, Width, 2));
+            const int shore = Height - 41;
+            context.FillRectangle(Ink(_colors.Water), new Rect(0, shore, Width, Height - shore));
+            context.FillRectangle(Light, new Rect(0, shore, Width, 2));
             for (int x = 0; x < Width; x += Randomizer.Next(70, 150))
             {
-                int y = Randomizer.Next(512, 520);
+                int y = Randomizer.Next(shore + 3, shore + 11);
                 Polygon(context, Mist, new(x, y), new(x + 80, y), new(x + 65, y + 4), new(x + 5, y + 4));
             }
             for (int i = 0; i < 10; i++)
                 _ripples.Add((45 + i * 77 + Randomizer.Next(-22, 22),
-                    Randomizer.Next(515, _terrain == Terrain.Bank ? 525 : 546), Randomizer.Next(19, 64)));
+                    Randomizer.Next(shore + 6, _terrain == Terrain.Bank ? shore + 16 : Height - 4), Randomizer.Next(19, 64)));
             if (_terrain == Terrain.Pond)
                 return;
         }
 
-        int ground = _terrain == Terrain.Meadow ? 510 : 532;
+        int ground = Height - (_terrain == Terrain.Meadow ? 40 : 18);
         var grass = Ink(_colors.Grass);
-        context.FillRectangle(grass, new Rect(0, ground, Width, SkyHeight - ground));
+        context.FillRectangle(grass, new Rect(0, ground, Width, Height - ground));
         for (int x = 0; x < Width; x += 15)
             Polygon(context, grass, new(x - 13, ground + 1), new(x, ground - Randomizer.Next(1, 10)),
                 new(x + 14, ground + 1));
         for (int x = Randomizer.Next(87, 152); x < Width - 75; x += Randomizer.Next(60, 142))
         {
-            int y = Randomizer.Next(ground + 7, SkyHeight);
+            int y = Randomizer.Next(ground + 7, Height);
             _plants.Add((x, y, Randomizer.Next(55, 104) * 0.01, false));
             if (Randomizer.Next(3) == 0)
             {
@@ -245,13 +248,13 @@ internal sealed class Landscape : IDisposable
             return;
         if (edge == Edge.Reeds)
         {
-            _plants.Add((right ? Width - 37 : 37, SkyHeight, Randomizer.Next(78, 105) * 0.01, true));
+            _plants.Add((right ? Width - 37 : 37, Height, Randomizer.Next(78, 105) * 0.01, true));
             return;
         }
 
         double scale = Randomizer.Next(80, 97) * 0.01;
         using var transform = context.PushTransform(new Matrix(right ? -scale : scale, 0, 0, scale,
-            right ? Width : 0, SkyHeight));
+            right ? Width : 0, Height));
         if (edge == Edge.Tree)
         {
             Polygon(context, Brown, new(-5, 0), new(7, -58), new(0, -180), new(21, -161),

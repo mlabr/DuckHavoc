@@ -15,6 +15,9 @@ namespace DuckHavoc.Views;
 
 public sealed class GameControl : Control
 {
+    private static readonly Rect Field = new(GameSettings.MarginSize, GameSettings.MarginSize,
+        GameSettings.Width, GameSettings.Height);
+    private static readonly ImmutableSolidColorBrush FrameBrush = new(0xFF0C2035);
     private static readonly Rect SpriteRect = new(-GameSettings.Anchor, -GameSettings.Anchor,
         GameSettings.FrameSize, GameSettings.FrameSize);
     private static readonly ImmutablePen HitAreaPen = new(0xCC121E37, 1.5);
@@ -33,8 +36,8 @@ public sealed class GameControl : Control
 
     public GameControl()
     {
-        Width = GameSettings.Width;
-        Height = GameSettings.Height;
+        Width = GameSettings.SurfaceWidth;
+        Height = GameSettings.SurfaceHeight;
         ClipToBounds = true;
         RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.MediumQuality);
     }
@@ -132,10 +135,17 @@ public sealed class GameControl : Control
         RequestFrame();
     }
 
+    // Avalonia už zohledňuje zvětšení. Pouze myši odečteme rámeček, HIP používá souřadnice hry.
+    private Point? FieldPosition(PointerEventArgs e)
+    {
+        Point p = e.GetPosition(this);
+        return Field.ContainsExclusive(p) ? new Point(p.X - Field.X, p.Y - Field.Y) : null;
+    }
+
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        SetPointer(e.GetPosition(this));
+        SetPointer(FieldPosition(e));
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -166,8 +176,8 @@ public sealed class GameControl : Control
             e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed)
             return;
 
-        // Viewbox zachovává poměr stran a GetPosition vrací souřadnice před škálováním.
-        e.Handled = input.Activate(e.GetPosition(this));
+        if (FieldPosition(e) is { } point)
+            e.Handled = input.Activate(point);
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
@@ -191,16 +201,26 @@ public sealed class GameControl : Control
 
     public override void Render(DrawingContext context)
     {
+        context.FillRectangle(FrameBrush, new Rect(Bounds.Size));
         if (_controller == null || _sprites == null || _overlay == null || _landscape == null)
         {
-            context.FillRectangle(GameOverlay.Sky, new Rect(Bounds.Size));
+            context.FillRectangle(GameOverlay.Sky, Field);
             return;
         }
 
         GameEngine game = _controller.Game;
         var settings = game.Settings;
+        bool ready = _controller.Phase == RoundPhase.Ready;
+        if (ready)
+            GameOverlay.DrawReadyHud(context, settings);
+        else
+            _overlay.DrawHud(context, game);
+
+        // Vše uvnitř rámečku včetně efektů a tlačítek používá souřadnice 800 × 600.
+        using var clip = context.PushClip(Field);
+        using var offset = context.PushTransform(Matrix.CreateTranslation(Field.X, Field.Y));
         _landscape.Draw(context, game.Elapsed);
-        if (_controller.Phase == RoundPhase.Ready)
+        if (ready)
         {
             _overlay.DrawReady(context, settings, _sprites, IsOverButton);
             if (_controller.HipError is { } error)
@@ -221,13 +241,9 @@ public sealed class GameControl : Control
                 context.DrawImage(_sprites.GetImage(pose.Source.Type, pose.Frame, pose.Mirrored), SpriteRect);
         }
 
-        if (playing && settings.ShowHitArea && _pointer is { } center && center.Y < GameSettings.SkyHeight)
-        {
-            using var clip = context.PushClip(new Rect(0, 0, GameSettings.Width, GameSettings.SkyHeight));
+        if (playing && settings.ShowHitArea && _pointer is { } center)
             context.DrawEllipse(null, HitAreaPen, center, settings.HitRadius, settings.HitRadius);
-        }
 
-        _overlay.DrawHud(context, game);
         foreach (FloatingText effect in _effects)
             effect.Draw(context, game.Elapsed);
         if (!playing)

@@ -105,7 +105,7 @@ internal sealed class GameEngine
     public ShotResult? Shoot(Point? position, double now, SpriteManager sprites, DuckPose[]? visible = null)
     {
         if (Ended || position is { } p && (!double.IsFinite(p.X) || !double.IsFinite(p.Y) ||
-            p.X < 0 || p.X >= Width || p.Y < 0 || p.Y >= SkyHeight))
+            p.X < 0 || p.X >= Width || p.Y < 0 || p.Y >= Height))
             return null;
 
         // Zásah patří snímku, který hráč vidí, čas comba okamžiku stisku.
