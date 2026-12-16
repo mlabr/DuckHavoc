@@ -6,6 +6,9 @@ namespace DuckHavoc.Models;
 
 internal enum DuckState { Spawning, Flying, Scared, Escaping, Hit, Falling, Removed }
 
+// Odkaz na kachnu slouží jen k identifikaci. Polohu i vzhled uchováváme hodnotou.
+internal readonly record struct DuckPose(Duck Source, Point Position, int Frame, bool Mirrored, Matrix Transform);
+
 internal sealed class Duck
 {
     private readonly GameSettings _settings;
@@ -23,6 +26,7 @@ internal sealed class Duck
     public bool IsActive => State is DuckState.Spawning or DuckState.Flying
         or DuckState.Scared or DuckState.Escaping;
     public bool Mirrored { get; private set; }
+    public bool WasHit { get; private set; }
     public int Frame { get; private set; }
 
     public Duck(DuckType type, double x, double now, Random random, GameSettings settings)
@@ -51,24 +55,30 @@ internal sealed class Duck
         }
     }
 
-    public bool IntersectsShot(Point shot, double radius, SpriteManager sprites)
+    public DuckPose CapturePose() => new(this, Position, Frame, Mirrored, Transform);
+
+    public bool IntersectsShot(Point shot, double radius, SpriteManager sprites, in DuckPose pose)
     {
-        if (!IsActive || Math.Abs(shot.X - Position.X) > _settings.Radius + radius ||
-            Math.Abs(shot.Y - Position.Y) > _settings.Radius + radius)
+        // Kachna mezitím mohla odletět. Jednou připsaný zásah se ale nesmí opakovat.
+        if (WasHit || Math.Abs(shot.X - pose.Position.X) > _settings.Radius + radius ||
+            Math.Abs(shot.Y - pose.Position.Y) > _settings.Radius + radius)
             return false;
 
-        Matrix toMask = Transform.Invert() * Matrix.CreateTranslation(Anchor, Anchor);
+        Matrix toMask = pose.Transform.Invert() * Matrix.CreateTranslation(Anchor, Anchor);
         Point center = toMask.Transform(shot);
         if (radius <= 0)
-            return sprites.IsOpaque(Frame, Mirrored, (int)Math.Floor(center.X), (int)Math.Floor(center.Y));
+            return sprites.IsOpaque(pose.Frame, pose.Mirrored, (int)Math.Floor(center.X), (int)Math.Floor(center.Y));
 
         // Při vzletu a odletu se počítá pouze viditelná část snímku.
         Rect sky = new Rect(0, 0, Width, SkyHeight).TransformToAABB(toMask);
-        return sprites.IntersectsCircle(Frame, Mirrored, center, radius / _settings.DuckScale, sky);
+        return sprites.IntersectsCircle(pose.Frame, pose.Mirrored, center, radius / _settings.DuckScale, sky);
     }
 
     public void Hit(double now)
     {
+        WasHit = true;
+        if (State == DuckState.Removed)
+            return;
         State = DuckState.Hit;
         _hitAt = now;
         Frame = 15;

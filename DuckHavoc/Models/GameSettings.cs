@@ -38,6 +38,7 @@ internal sealed class GameSettings
     ];
 
     public bool HipEnabled { get; }
+    public int HipLatencyMs { get; }
     public IPAddress Address { get; } = IPAddress.Loopback;
     public int Port { get; }
 
@@ -96,6 +97,7 @@ internal sealed class GameSettings
     private GameSettings(JsonElement root)
     {
         HipEnabled = Flag(root, "hipEnabled", true);
+        HipLatencyMs = (int)Number(root, "hipLatencyMs", 0, 0, 1000, true);
         Port = (int)Number(root, "port", 45101, 1, 65535, true);
         if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("ip", out var ip))
         {

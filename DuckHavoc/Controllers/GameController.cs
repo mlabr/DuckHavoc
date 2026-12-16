@@ -28,6 +28,7 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
     private bool _disposed;
 
     public GameEngine Game => game;
+    public RenderedFrameHistory History { get; } = new(game.Settings.HipLatencyMs);
     public RoundPhase Phase { get; private set; } = RoundPhase.Ready;
     public static readonly Rect StartArea = new(252, 390, 296, 68);
     public static readonly Rect ReplayArea = new(252, 398, 296, 58);
@@ -60,11 +61,16 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
 
     private void OnHipInput(Point? point, long received)
     {
+        // Výběr proběhne před předáním na UI. Čekání ve frontě nesmí posunout snímek.
+        long inputTime = History.InputTime(received);
+        var visible = point.HasValue ? History.Find(inputTime) : null;
         Dispatcher.UIThread.Post(() =>
         {
-            // Událost čekající ve frontě nesmí zasáhnout do nové fáze nebo dalšího kola.
-            if (!_disposed && received >= _phaseStarted)
-                ProcessInput(point);
+            if (_disposed || inputTime < _phaseStarted)
+                return;
+            if (Phase == RoundPhase.Playing && point.HasValue && visible == null)
+                return;
+            ProcessInput(point, visible);
         });
     }
 
@@ -75,6 +81,7 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
             return;
 
         game.StartRound();
+        History.Clear();
         Phase = RoundPhase.Playing;
         _phaseStarted = Stopwatch.GetTimestamp();
         _clock.Restart();
@@ -89,6 +96,7 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
 
         _clock.Reset();
         game.Clear();
+        History.Clear();
         Phase = RoundPhase.Ready;
         _phaseStarted = Stopwatch.GetTimestamp();
         SceneReset?.Invoke();
@@ -96,7 +104,7 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
 
     public bool Activate(Point point) => ProcessInput(point);
 
-    private bool ProcessInput(Point? point)
+    private bool ProcessInput(Point? point, DuckPose[]? visible = null)
     {
         Dispatcher.UIThread.VerifyAccess();
         if (_disposed)
@@ -112,7 +120,7 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
             return true;
         }
 
-        var result = game.Shoot(point, _clock.Elapsed.TotalSeconds, sprites);
+        var result = game.Shoot(point, _clock.Elapsed.TotalSeconds, sprites, visible);
         CheckEnd();
         if (result is not { } shot)
             return false;
@@ -144,6 +152,7 @@ internal sealed class GameController(GameEngine game, SpriteManager sprites) : I
     {
         _disposed = true;
         _receiver?.Dispose();
+        History.Clear();
         _clock.Stop();
         HipStatusChanged = null;
         SceneReset = null;

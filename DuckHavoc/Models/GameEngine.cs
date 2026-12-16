@@ -102,7 +102,7 @@ internal sealed class GameEngine
         throw new InvalidOperationException("Zkontroluj váhy druhů kachen v GameSettings.");
     }
 
-    public ShotResult? Shoot(Point? position, double now, SpriteManager sprites)
+    public ShotResult? Shoot(Point? position, double now, SpriteManager sprites, DuckPose[]? visible = null)
     {
         if (Ended || position is { } p && (!double.IsFinite(p.X) || !double.IsFinite(p.Y) ||
             p.X < 0 || p.X >= Width || p.Y < 0 || p.Y >= SkyHeight))
@@ -123,14 +123,16 @@ internal sealed class GameEngine
         }
 
         Point hitPosition = point;
-        for (int i = _ducks.Count - 1; i >= 0; i--)
+        // Zpětně vyhodnotíme jen průnik se snímkem. Simulace a čas kola běží dál.
+        for (int i = (visible?.Length ?? _ducks.Count) - 1; i >= 0; i--)
         {
-            Duck duck = _ducks[i];
-            if (!duck.IntersectsShot(point, Settings.HitRadius, sprites))
+            var pose = visible == null ? _ducks[i].CapturePose() : visible[i];
+            Duck duck = pose.Source;
+            if (!duck.IntersectsShot(point, Settings.HitRadius, sprites, pose))
                 continue;
 
             _hitTypes.Add(duck.Type);
-            hitPosition = duck.Position;
+            hitPosition = pose.Position;
             duck.Hit(now);
             if (!Settings.AllowMultipleHits)
                 break;

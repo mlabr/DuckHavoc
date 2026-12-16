@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -17,7 +18,6 @@ public sealed class GameControl : Control
     private static readonly Rect SpriteRect = new(-GameSettings.Anchor, -GameSettings.Anchor,
         GameSettings.FrameSize, GameSettings.FrameSize);
     private static readonly ImmutablePen HitAreaPen = new(0xCC121E37, 1.5);
-    private readonly RenderedFrameHistory _history = new();
     private readonly List<FloatingText> _effects = new(8);
     private Point? _pointer;
     private TopLevel? _window;
@@ -86,7 +86,6 @@ public sealed class GameControl : Control
     private void ResetScene()
     {
         _effects.Clear();
-        _history.Clear();
         RequestFrame();
         InvalidateVisual();
     }
@@ -195,11 +194,13 @@ public sealed class GameControl : Control
 
         // Po skončení zůstane za výsledky poslední skutečně vykreslená scéna.
         bool playing = _controller.Phase == RoundPhase.Playing;
-        var poses = playing ? _history.Record(game.Ducks) : _history.GetFrame();
+        var poses = playing
+            ? _controller.History.Record(game.Ducks, Stopwatch.GetTimestamp())
+            : _controller.History.Latest();
         foreach (var pose in poses)
         {
             using (context.PushTransform(pose.Transform))
-                context.DrawImage(_sprites.GetImage(pose.Type, pose.Frame, pose.Mirrored), SpriteRect);
+                context.DrawImage(_sprites.GetImage(pose.Source.Type, pose.Frame, pose.Mirrored), SpriteRect);
         }
 
         if (playing && settings.ShowHitArea && _pointer is { } center && center.Y < GameSettings.SkyHeight)
@@ -238,7 +239,6 @@ public sealed class GameControl : Control
         _window = null;
         _pointer = null;
         _effects.Clear();
-        _history.Clear();
         _overlay?.Dispose();
         _overlay = null;
         _sprites?.Dispose();
