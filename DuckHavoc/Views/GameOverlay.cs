@@ -20,6 +20,8 @@ internal sealed class GameOverlay : IDisposable
     private static readonly ImmutableSolidColorBrush Yellow = new(0xFFFFDE48);
     private static readonly ImmutableSolidColorBrush Shade = new(0xAF0A1A30);
     private static readonly ImmutableSolidColorBrush Panel = new(0xFF102B41);
+    private static readonly ImmutableSolidColorBrush ResultsPanel = new(0xFF28445A);
+    private static readonly ImmutableSolidColorBrush ResultsText = new(0xFFB1C6D1);
     private static readonly ImmutableSolidColorBrush Rule = new(0xFF35556A);
 
     private readonly HudLabel _points = new(92, game => $"Body  {game.Score.Points}");
@@ -160,9 +162,9 @@ internal sealed class GameOverlay : IDisposable
     public void DrawResults(DrawingContext context, ScoreManager score, bool hover)
     {
         context.FillRectangle(Shade, new Rect(0, 0, Width, Height));
-        context.DrawRectangle(Panel, null, new Rect(172, 92, 456, 416), 20, 20);
+        context.DrawRectangle(ResultsPanel, null, new Rect(172, 92, 456, 416), 20, 20);
         context.FillRectangle(Rule, new Rect(220, 218, 360, 1));
-        Label(context, "KONEC KOLA", Width / 2, 133, 19, Brushes.White);
+        Label(context, "KONEC KOLA", Width / 2, 133, 19, ResultsText);
         string unit = Math.Abs(score.Points) switch { 1 => "bod", 2 or 3 or 4 => "body", _ => "bodů" };
         string points = $"{score.Points} {unit}";
         Label(context, points, Width / 2, 179, Math.Min(46, 580.0 / points.Length), Yellow);
@@ -171,12 +173,12 @@ internal sealed class GameOverlay : IDisposable
         DrawStat("Úspěšnost", score.Accuracy.ToString("0.#", Czech) + " %", 316);
         DrawStat("Nejvyšší combo", score.BestCombo >= 2 ? score.BestCombo.ToString() : "—", 350);
         DrawButton(context, GameController.ReplayArea, "DALŠÍ KOLO", hover);
-        Label(context, "nebo stiskni mezerník", 400, 478, 15, Brushes.White);
+        Label(context, "nebo stiskni mezerník", 400, 478, 15, ResultsText);
 
         void DrawStat(string label, string value, double y)
         {
-            using var name = new TextLayout(label, Typeface.Default, 18, Brushes.White);
-            using var number = new TextLayout(value, Bold, 18, Brushes.White);
+            using var name = new TextLayout(label, Typeface.Default, 18, ResultsText);
+            using var number = new TextLayout(value, Bold, 18, ResultsText);
             name.Draw(context, new Point(220, y - name.Height / 2));
             number.Draw(context, new Point(580 - number.Width, y - number.Height / 2));
         }

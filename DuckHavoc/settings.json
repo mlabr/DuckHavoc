@@ -6,13 +6,13 @@
   "port": 45101,
   "roundTimeSeconds": 45,
   "waveDuration": 10,
-  "waveSpeedBonus": 18,
+  "waveSpeedBonus": 14,
   "waveCounts": [3, 4, 5, 7, 8, 10],
-  "duckScale": 0.32,
+  "duckScale": 0.40,
   "frameDuration": 0.065,
   "initialSpawnDelay": 0.5,
   "spawnInterval": 0.24,
-  "verticalSpeed": 250,
+  "verticalSpeed": 210,
   "minTurnInterval": 0.51,
   "maxTurnInterval": 0.93,
   "verticalTurnChance": 0.15,
@@ -31,10 +31,10 @@
   "maxMultiplier": 5,
   "textDuration": 0.85,
   "ducks": {
-    "green": { "speed": 195, "turnFactor": 1.00, "points": 1, "weight": 40 },
-    "blue":  { "speed": 285, "turnFactor": 1.40, "points": 2, "weight": 22 },
-    "red":   { "speed": 195, "turnFactor": 0.42, "points": 3, "weight": 18 },
-    "gold":  { "speed": 310, "turnFactor": 1.00, "points": 10, "weight": 7 },
-    "white": { "speed": 195, "turnFactor": 1.00, "points": -5, "weight": 13 }
+    "green": { "speed": 155, "turnFactor": 1.00, "points": 1, "weight": 40 },
+    "blue":  { "speed": 230, "turnFactor": 1.40, "points": 2, "weight": 22 },
+    "red":   { "speed": 155, "turnFactor": 0.42, "points": 3, "weight": 18 },
+    "gold":  { "speed": 250, "turnFactor": 1.00, "points": 10, "weight": 7 },
+    "white": { "speed": 155, "turnFactor": 1.00, "points": -5, "weight": 13 }
   }
 }

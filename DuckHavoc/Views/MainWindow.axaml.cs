@@ -83,6 +83,28 @@ public partial class MainWindow : Window
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+        {
+            // Na české klávesnici leží + a - na jiných klávesách než na anglické.
+            int step = e.KeySymbol switch
+            {
+                "+" => 1,
+                "-" or "−" => -1,
+                _ when e.Key == Key.Add => 1,
+                _ when e.Key == Key.Subtract => -1,
+                null or "" when e.Key == Key.OemPlus => 1,
+                null or "" when e.Key == Key.OemMinus => -1,
+                _ => 0
+            };
+            if (step != 0)
+            {
+                ZoomSlider.Value = Math.Clamp(ZoomPercent + step * ZoomSlider.SmallChange,
+                    ZoomSlider.Minimum, ZoomSlider.Maximum);
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (e.Key != Key.Z || e.KeyModifiers != KeyModifiers.None)
             return;
 
