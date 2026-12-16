@@ -38,7 +38,7 @@ internal sealed class SpriteManager : IDisposable
     ];
 
     private static readonly Vector Dpi = new(96, 96);
-    private readonly Bitmap[,,] _images = new Bitmap[Profiles.Length, Crops.Length, 2];
+    private readonly Bitmap[,,] _images = new Bitmap[Colors.Length, Crops.Length, 2];
     // Přebarvení nemění alfu, masky proto sdílejí všechny druhy.
     private readonly bool[,][] _masks = new bool[Crops.Length, 2][];
 
@@ -64,7 +64,8 @@ internal sealed class SpriteManager : IDisposable
         }
     }
 
-    public Bitmap GetImage(Duck duck) => _images[(int)duck.Type, duck.Frame, duck.Mirrored ? 1 : 0];
+    public Bitmap GetImage(DuckType type, int frame, bool mirrored = false) =>
+        _images[(int)type, frame, mirrored ? 1 : 0];
 
     public bool IsOpaque(int frame, bool mirrored, int x, int y) =>
         (uint)x < FrameSize && (uint)y < FrameSize && _masks[frame, mirrored ? 1 : 0][y * FrameSize + x];
@@ -125,7 +126,7 @@ internal sealed class SpriteManager : IDisposable
             }
         }
 
-        for (int kind = 0; kind < Profiles.Length; kind++)
+        for (int kind = 0; kind < Colors.Length; kind++)
         {
             for (int y = crop.Top; y < crop.Bottom; y++)
             {
@@ -161,7 +162,7 @@ internal sealed class SpriteManager : IDisposable
             double factor = white ? 0.72 + light * 0.28 : 0.50 + light * 0.68;
             if (g > r * 1.25 && g > b) factor = 1;
             if (b > r && b > g && b < 100) factor = white ? 0.67 : 0.32;
-            uint color = Profiles[(int)type].Color;
+            uint color = Colors[(int)type];
             r = Math.Min(255, (int)Math.Round((color >> 16) * factor));
             g = Math.Min(255, (int)Math.Round(((color >> 8) & 255) * factor));
             b = Math.Min(255, (int)Math.Round((color & 255) * factor));

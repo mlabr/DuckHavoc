@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.Immutable;
+using DuckHavoc.Controllers;
 using DuckHavoc.Models;
 using DuckHavoc.ViewModels;
 
@@ -17,15 +17,17 @@ public sealed class GameControl : Control
     private static readonly Rect SpriteRect = new(-GameSettings.Anchor, -GameSettings.Anchor,
         GameSettings.FrameSize, GameSettings.FrameSize);
     private static readonly ImmutablePen HitAreaPen = new(0xCC121E37, 1.5);
-    private Point? _pointer;
-    private readonly Stopwatch _clock = new();
+    private readonly RenderedFrameHistory _history = new();
     private readonly List<FloatingText> _effects = new(8);
+    private Point? _pointer;
     private TopLevel? _window;
-    private GameEngine? _game;
+    private GameController? _controller;
     private SpriteManager? _sprites;
     private GameOverlay? _overlay;
     private Action<TimeSpan>? _tick;
     private bool _framePending;
+
+    public IGameInput? Input => _controller;
 
     public GameControl()
     {
@@ -47,7 +49,7 @@ public sealed class GameControl : Control
         window.Closed += OnClosed;
         window.KeyDown += OnWindowKeyDown;
 
-        // Po opětovném připojení ignorujeme případný dobíhající snímek staré smyčky.
+        // Po opětovném připojení ignorujeme dobíhající snímek staré smyčky.
         var sprites = _sprites;
         _tick = _ =>
         {
@@ -56,32 +58,47 @@ public sealed class GameControl : Control
             _framePending = false;
             UpdateFrame();
         };
-        StartRound();
+        BindGame();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
         if (_window != null)
-            StartRound();
+            BindGame();
     }
 
-    private void StartRound()
+    private void BindGame()
     {
-        _game = (DataContext as MainViewModel)?.Game;
-        _effects.Clear();
-        if (_game == null)
-            return;
+        _controller?.Dispose();
+        _controller = null;
+        if (DataContext is MainViewModel model && _sprites != null)
+        {
+            _controller = new GameController(model.Game, _sprites);
+            _controller.SceneReset += ResetScene;
+            _controller.ShotProcessed += ShowFeedback;
+        }
+        ResetScene();
+    }
 
-        _game.Reset();
-        _clock.Restart();
+    private void ResetScene()
+    {
+        _effects.Clear();
+        _history.Clear();
         RequestFrame();
+        InvalidateVisual();
+    }
+
+    private void ShowFeedback(ShotResult shot)
+    {
+        if (_controller != null)
+            _effects.Add(new FloatingText(shot, _controller.Game.Settings));
         InvalidateVisual();
     }
 
     private void RequestFrame()
     {
-        if (_framePending || _window == null || _tick == null)
+        if (_framePending || _window == null || _tick == null || Input?.Phase != RoundPhase.Playing)
             return;
 
         _framePending = true;
@@ -90,83 +107,108 @@ public sealed class GameControl : Control
 
     private void UpdateFrame()
     {
-        if (_game == null)
+        if (_controller == null)
             return;
-        _game.Update(_clock.Elapsed.TotalSeconds);
+        _controller.Tick();
         for (int i = _effects.Count - 1; i >= 0; i--)
-            if (_effects[i].IsExpired(_game.Elapsed))
+            if (_effects[i].IsExpired(_controller.Game.Elapsed))
                 _effects.RemoveAt(i);
 
         InvalidateVisual();
-        if (!_game.Ended)
-            RequestFrame();
-        else
-            _clock.Stop();
+        RequestFrame();
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (GameSettings.ShowHitArea)
-            _pointer = e.GetPosition(this);
+        SetPointer(e.GetPosition(this));
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        _pointer = null;
+        SetPointer(null);
     }
+
+    private void SetPointer(Point? position)
+    {
+        bool wasOver = IsOverButton;
+        _pointer = position;
+        if (wasOver != IsOverButton)
+            InvalidateVisual();
+    }
+
+    private bool IsOverButton => _pointer is { } p && Input?.Phase switch
+    {
+        RoundPhase.Ready => GameController.StartArea.Contains(p),
+        RoundPhase.Finished => GameController.ReplayArea.Contains(p),
+        _ => false
+    };
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (_game == null || _game.Ended || _sprites == null ||
+        if (Input is not { } input ||
             e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed)
             return;
 
         // Viewbox zachovává poměr stran a GetPosition vrací souřadnice před škálováním.
-        var result = _game.Shoot(e.GetPosition(this), _clock.Elapsed.TotalSeconds, _sprites);
-        if (result is { } shot)
-        {
-            _effects.Add(new FloatingText(shot));
-            e.Handled = true;
-        }
-        InvalidateVisual();
+        e.Handled = input.Activate(e.GetPosition(this));
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Space && _game is { Ended: true })
+        if (Input is not { } input)
+            return;
+        switch (e.Key)
         {
-            StartRound();
-            e.Handled = true;
+            case Key.Space when input.Phase != RoundPhase.Playing:
+            case Key.R:
+                input.StartRound();
+                break;
+            case Key.S:
+                input.ShowStart();
+                break;
+            default:
+                return;
         }
+        e.Handled = true;
     }
 
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(GameOverlay.Sky, new Rect(Bounds.Size));
-        if (_game == null || _sprites == null || _overlay == null)
+        if (_controller == null || _sprites == null || _overlay == null)
             return;
 
-        for (int i = 0; i < _game.Ducks.Count; i++)
+        GameEngine game = _controller.Game;
+        var settings = game.Settings;
+        if (_controller.Phase == RoundPhase.Ready)
         {
-            Duck duck = _game.Ducks[i];
-            using (context.PushTransform(duck.Transform))
-                context.DrawImage(_sprites.GetImage(duck), SpriteRect);
+            _overlay.DrawReady(context, settings, _sprites, IsOverButton);
+            return;
         }
 
-        if (!_game.Ended && _pointer is { } center && center.Y < GameSettings.SkyHeight)
+        // Po skončení zůstane za výsledky poslední skutečně vykreslená scéna.
+        bool playing = _controller.Phase == RoundPhase.Playing;
+        var poses = playing ? _history.Record(game.Ducks) : _history.GetFrame();
+        foreach (var pose in poses)
+        {
+            using (context.PushTransform(pose.Transform))
+                context.DrawImage(_sprites.GetImage(pose.Type, pose.Frame, pose.Mirrored), SpriteRect);
+        }
+
+        if (playing && settings.ShowHitArea && _pointer is { } center && center.Y < GameSettings.SkyHeight)
         {
             using var clip = context.PushClip(new Rect(0, 0, GameSettings.Width, GameSettings.SkyHeight));
-            context.DrawEllipse(null, HitAreaPen, center, GameSettings.HitRadius, GameSettings.HitRadius);
+            context.DrawEllipse(null, HitAreaPen, center, settings.HitRadius, settings.HitRadius);
         }
 
-        _overlay.DrawHud(context, _game);
+        _overlay.DrawHud(context, game);
         foreach (FloatingText effect in _effects)
-            effect.Draw(context, _game.Elapsed);
-        if (_game.Ended)
-            _overlay.DrawResults(context, _game.Score);
+            effect.Draw(context, game.Elapsed);
+        if (!playing)
+            _overlay.DrawResults(context, game.Score, IsOverButton);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -183,13 +225,14 @@ public sealed class GameControl : Control
             return;
         _window.Closed -= OnClosed;
         _window.KeyDown -= OnWindowKeyDown;
-        _clock.Reset();
+        _controller?.Dispose();
+        _controller = null;
         _framePending = false;
         _tick = null;
         _window = null;
-        _game = null;
         _pointer = null;
         _effects.Clear();
+        _history.Clear();
         _overlay?.Dispose();
         _overlay = null;
         _sprites?.Dispose();

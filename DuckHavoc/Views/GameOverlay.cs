@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Media.TextFormatting;
+using DuckHavoc.Controllers;
 using DuckHavoc.Models;
 using static DuckHavoc.Models.GameSettings;
 
@@ -25,29 +26,29 @@ internal sealed class GameOverlay : IDisposable
     private readonly HudLabel _timer = new(245, game => (Math.Ceiling(game.Remaining * 10) / 10).ToString("0.0", Czech) + " s");
     private readonly HudLabel _combo = new(408, game => $"Combo {game.Score.Combo}   ×{game.Score.Multiplier}");
     private readonly HudLabel _wave = new(563, game => $"Vlna {game.Wave}");
-    private readonly HudLabel _white = new(706, _ => $"Bílá  −{Math.Abs(Profiles[(int)DuckType.White].Points)}");
+    private readonly HudLabel _white = new(706, game => $"Bílá  −{Math.Abs(game.Settings.Profiles[(int)DuckType.White].Points)}");
 
     public void DrawHud(DrawingContext context, GameEngine game)
     {
         context.FillRectangle(Grass, new Rect(0, SkyHeight, Width, HudHeight));
         context.FillRectangle(Track, new Rect(0, SkyHeight, Width, 4));
-        context.FillRectangle(Yellow, new Rect(0, SkyHeight, Width * game.Remaining / RoundDuration, 4));
+        context.FillRectangle(Yellow, new Rect(0, SkyHeight, Width * game.Remaining / game.Settings.RoundTimeSeconds, 4));
 
         _points.Draw(context, game, game.Score.Points);
         _timer.Draw(context, game, (int)Math.Ceiling(game.Remaining * 10));
         if (game.Score.Combo >= 2)
             _combo.Draw(context, game, game.Score.Combo);
         _wave.Draw(context, game, game.Wave);
-        _white.Draw(context, game, 0);
+        _white.Draw(context, game, game.Settings.Profiles[(int)DuckType.White].Points);
     }
 
     // Novou sazbu vytvoříme jen při změně hodnoty, čas tedy nejvýše desetkrát za sekundu.
     private sealed class HudLabel(double x, Func<GameEngine, string> format) : IDisposable
     {
-        private int _value;
+        private long _value;
         private TextLayout? _layout;
 
-        public void Draw(DrawingContext context, GameEngine game, int value)
+        public void Draw(DrawingContext context, GameEngine game, long value)
         {
             if (_layout == null || value != _value)
             {
@@ -64,23 +65,94 @@ internal sealed class GameOverlay : IDisposable
     private static void DrawCentered(DrawingContext context, TextLayout text, double x, double y) =>
         text.Draw(context, new Point(x - text.Width / 2, y - text.Height / 2));
 
-    public void DrawResults(DrawingContext context, ScoreManager score)
+    private static readonly ImmutableSolidColorBrush Hover = new(0xFFFFED89);
+    private static readonly ImmutableSolidColorBrush Danger = new(0xFF921C31);
+    private static readonly ImmutablePen Outline = new(Panel, 3);
+    private static readonly ImmutablePen LogoOutline = new(Panel, 9, lineJoin: PenLineJoin.Round);
+    private static readonly Typeface Heavy = new(FontFamily.Default, weight: FontWeight.Black);
+    private readonly Geometry _duck = LogoWord("DUCK");
+    private readonly Geometry _havoc = LogoWord("HAVOC");
+
+    private static Geometry LogoWord(string word) =>
+        new FormattedText(word, Czech, FlowDirection.LeftToRight, Heavy, 82, Brushes.White)
+            .BuildGeometry(default)!;
+
+    public void DrawReady(DrawingContext context, GameSettings settings, SpriteManager sprites, bool hover)
+    {
+        double left = (Width - _duck.Bounds.Width - _havoc.Bounds.Width - 24) / 2;
+        DrawWord(_duck, left, Brushes.White);
+        DrawWord(_havoc, left + _duck.Bounds.Width + 24, Yellow);
+        string hint = settings.AllowMultipleHits
+            ? "Tref víc kachen najednou. Bílé se vyhni!"
+            : "Sbírej body za barevné kachny. Bílé se vyhni!";
+        Label(context, hint, 400, 172, 21, Panel);
+
+        ReadOnlySpan<int> frames = [3, 4, 2, 3, 1];
+        for (int i = 0; i < frames.Length; i++)
+        {
+            double x = 120 + 140 * i;
+            int value = settings.Profiles[i].Points;
+            context.DrawImage(sprites.GetImage((DuckType)i, frames[i], i >= 3), new Rect(x - 64, 202, 128, 128));
+            Label(context, value.ToString("+0;−0;0", Czech), x, 329, 24, value < 0 ? Danger : Panel);
+        }
+
+        DrawButton(context, GameController.StartArea, "START", hover);
+        Label(context, "nebo stiskni mezerník", 400, 490, 17, Panel);
+        if (settings.HasWarning)
+            Label(context, "Zkontroluj settings.json. Hra použila náhradní hodnoty.", 400, 526, 16, Danger);
+
+        context.FillRectangle(Grass, new Rect(0, SkyHeight, Width, HudHeight));
+        context.FillRectangle(Yellow, new Rect(0, SkyHeight, Width, 4));
+        string time = settings.RoundTimeSeconds.ToString("0.##", Czech);
+        string miss = settings.MissPenalty == 0 ? "bez postihu" : $"−{settings.MissPenalty.ToString("0.##", Czech)} s";
+        Label(context, $"Kolo  {time} s", 132, 577, 18, Brushes.White);
+        Label(context, $"Minutí  {miss}", 400, 577, 18, Brushes.White);
+        Label(context, $"Combo až  ×{settings.MaxMultiplier}", 668, 577, 18, Brushes.White);
+
+        void DrawWord(Geometry word, double x, IBrush color)
+        {
+            Rect bounds = word.Bounds;
+            double offset = x - bounds.Left + 0.13 * bounds.Center.Y;
+            double top = 100 - bounds.Center.Y;
+            using (context.PushTransform(new Matrix(1, 0, -0.13, 1, offset, top + 6)))
+                context.DrawGeometry(Panel, LogoOutline, word);
+            using (context.PushTransform(new Matrix(1, 0, -0.13, 1, offset, top)))
+            {
+                context.DrawGeometry(Panel, LogoOutline, word);
+                context.DrawGeometry(color, null, word);
+            }
+        }
+    }
+
+    private static void DrawButton(DrawingContext context, Rect area, string title, bool hover)
+    {
+        context.DrawRectangle(Panel, null, area.Translate(new Vector(0, 5)), 14, 14);
+        context.DrawRectangle(hover ? Hover : Yellow, Outline, area, 14, 14);
+        using var caption = new TextLayout(title, Heavy, 25, Panel);
+        DrawCentered(context, caption, area.Center.X, area.Center.Y);
+    }
+
+    private static void Label(DrawingContext context, string value, double x, double y, double size, IBrush color)
+    {
+        using var label = new TextLayout(value, Bold, size, color);
+        DrawCentered(context, label, x, y);
+    }
+
+    public void DrawResults(DrawingContext context, ScoreManager score, bool hover)
     {
         context.FillRectangle(Shade, new Rect(0, 0, Width, Height));
-        context.DrawRectangle(Panel, null, new Rect(172, 118, 456, 364), 20, 20);
-        context.FillRectangle(Rule, new Rect(220, 247, 360, 1));
-        context.FillRectangle(Rule, new Rect(220, 406, 360, 1));
-
-        using var title = new TextLayout("KONEC KOLA", Bold, 19, Brushes.White);
-        using var points = new TextLayout($"{score.Points} bodů", Bold, 46, Yellow);
-        using var prompt = new TextLayout("Mezerníkem spustíš další kolo", Bold, 18, Brushes.White);
-        DrawCentered(context, title, Width / 2, 157);
-        DrawCentered(context, points, Width / 2, 205);
-        DrawStat("Bodované kachny", score.Hits.ToString(), 277);
-        DrawStat("Úspěšné výstřely / celkem", $"{score.SuccessfulShots} / {score.Shots}", 310);
-        DrawStat("Úspěšnost", score.Accuracy.ToString("0.#", Czech) + " %", 343);
-        DrawStat("Nejvyšší combo", score.BestCombo >= 2 ? score.BestCombo.ToString() : "—", 376);
-        DrawCentered(context, prompt, Width / 2, 443);
+        context.DrawRectangle(Panel, null, new Rect(172, 92, 456, 416), 20, 20);
+        context.FillRectangle(Rule, new Rect(220, 218, 360, 1));
+        Label(context, "KONEC KOLA", Width / 2, 133, 19, Brushes.White);
+        string unit = Math.Abs(score.Points) switch { 1 => "bod", 2 or 3 or 4 => "body", _ => "bodů" };
+        string points = $"{score.Points} {unit}";
+        Label(context, points, Width / 2, 179, Math.Min(46, 580.0 / points.Length), Yellow);
+        DrawStat("Bodované kachny", score.Hits.ToString(), 248);
+        DrawStat("Úspěšné výstřely / celkem", $"{score.SuccessfulShots} / {score.Shots}", 282);
+        DrawStat("Úspěšnost", score.Accuracy.ToString("0.#", Czech) + " %", 316);
+        DrawStat("Nejvyšší combo", score.BestCombo >= 2 ? score.BestCombo.ToString() : "—", 350);
+        DrawButton(context, GameController.ReplayArea, "DALŠÍ KOLO", hover);
+        Label(context, "nebo stiskni mezerník", 400, 478, 15, Brushes.White);
 
         void DrawStat(string label, string value, double y)
         {

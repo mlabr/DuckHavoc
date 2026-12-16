@@ -16,18 +16,21 @@ internal sealed class FloatingText
     private static readonly ImmutablePen SmallBorder = new(0xFF121E37, 3, lineJoin: PenLineJoin.Round);
     private const double MaxScale = 35.0 / 30;
     private readonly double _born;
+    private readonly double _duration;
     private readonly Point _origin;
     private readonly Geometry _title;
     private readonly IBrush _titleColor;
     private readonly Geometry? _points;
 
-    public FloatingText(ShotResult shot)
+    public FloatingText(ShotResult shot, GameSettings settings)
     {
         _born = shot.Time;
+        _duration = settings.TextDuration;
         string title = shot.Combo >= 2 ? $"Combo {shot.Combo}"
             : shot.Combo == 1 ? $"+{shot.Points}"
             : shot.Points < 0 ? $"−{Math.Abs(shot.Points)}"
-            : $"−{MissPenalty.ToString("0.##", GameOverlay.Czech)} s";
+            : settings.MissPenalty == 0 ? "Vedle!"
+            : $"−{settings.MissPenalty.ToString("0.##", GameOverlay.Czech)} s";
         _titleColor = shot.Combo > 0 ? Yellow : Red;
         _title = CreateText(title, Comic, 30);
         if (shot.Combo >= 2)
@@ -55,11 +58,11 @@ internal sealed class FloatingText
         new FormattedText(text, GameOverlay.Czech, FlowDirection.LeftToRight, face, size, Brushes.White)
             .BuildGeometry(default)!;
 
-    public bool IsExpired(double now) => now >= _born + TextDuration;
+    public bool IsExpired(double now) => now >= _born + _duration;
 
     public void Draw(DrawingContext context, double now)
     {
-        double t = Math.Clamp((now - _born) / TextDuration, 0, 1);
+        double t = Math.Clamp((now - _born) / _duration, 0, 1);
         double scale = 1 + (MaxScale - 1) * Math.Sin(Math.PI * Math.Min(1, t * 4));
         double y = _origin.Y - TextRise * t;
         using var opacity = context.PushOpacity(Math.Min(1, 3 * (1 - t)));

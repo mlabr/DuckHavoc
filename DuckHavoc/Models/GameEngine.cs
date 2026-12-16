@@ -5,7 +5,7 @@ using static DuckHavoc.Models.GameSettings;
 
 namespace DuckHavoc.Models;
 
-internal readonly record struct ShotResult(Point Position, double Time, int Combo, int Points);
+internal readonly record struct ShotResult(Point Position, double Time, int Combo, long Points);
 
 internal sealed class GameEngine
 {
@@ -16,31 +16,39 @@ internal sealed class GameEngine
     private double _nextSpawn;
     private double _deadline;
 
+    public GameSettings Settings { get; }
     public IReadOnlyList<Duck> Ducks => _ducks;
-    public ScoreManager Score { get; private set; } = new();
+    public ScoreManager Score { get; private set; }
     public double Elapsed { get; private set; }
     public double Remaining => Math.Max(0, _deadline - Elapsed);
     public bool Ended => Remaining <= 0;
-    public int Wave => Math.Min((int)(Elapsed / WaveDuration) + 1, WaveCounts.Length);
+    public int Wave => Math.Min((int)(Elapsed / Settings.WaveDuration) + 1, Settings.WaveCounts.Length);
 
-    public GameEngine(Random? random = null)
+    public GameEngine(GameSettings settings, Random? random = null)
     {
+        Settings = settings;
         _random = random ?? Random.Shared;
-        Reset();
+        Score = new ScoreManager(settings);
+        _deadline = settings.RoundTimeSeconds;
     }
 
-    public void Reset()
+    public void Clear()
     {
         _ducks.Clear();
         _hitTypes.Clear();
-        Score = new ScoreManager();
+        Score = new ScoreManager(Settings);
         _lastTick = Elapsed = 0;
-        _deadline = RoundDuration;
-        _nextSpawn = Math.Max(InitialSpawnDelay, SpawnInterval);
-        for (int i = 0; i < Math.Min(WaveCounts[0], OpeningDucks.Length); i++)
+        _deadline = Settings.RoundTimeSeconds;
+    }
+
+    public void StartRound()
+    {
+        Clear();
+        _nextSpawn = Math.Max(Settings.InitialSpawnDelay, Settings.SpawnInterval);
+        for (int i = 0; i < Math.Min(Settings.WaveCounts[0], OpeningDucks.Length); i++)
         {
             var (type, x) = OpeningDucks[i];
-            _ducks.Add(new Duck(type, Math.Clamp(x, Radius, Width - Radius), 0, _random));
+            _ducks.Add(new Duck(type, Math.Clamp(x, Settings.Radius, Width - Settings.Radius), 0, _random, Settings));
         }
     }
 
@@ -57,7 +65,7 @@ internal sealed class GameEngine
 
         double dt = Math.Clamp(now - _lastTick, 0, MaxDeltaTime);
         _lastTick = now;
-        double bonus = (Wave - 1) * WaveSpeedBonus;
+        double bonus = (Wave - 1) * Settings.WaveSpeedBonus;
         int active = 0;
         for (int i = _ducks.Count - 1; i >= 0; i--)
         {
@@ -69,25 +77,25 @@ internal sealed class GameEngine
                 active++;
         }
 
-        if (active < WaveCounts[Wave - 1] && now >= _nextSpawn)
+        if (active < Settings.WaveCounts[Wave - 1] && now >= _nextSpawn)
         {
-            double margin = Math.Max(SpawnMargin, Radius);
+            double margin = Math.Max(SpawnMargin, Settings.Radius);
             double x = margin + _random.NextDouble() * (Width - 2 * margin);
-            _ducks.Add(new Duck(ChooseType(), x, now, _random));
-            _nextSpawn = now + SpawnInterval;
+            _ducks.Add(new Duck(ChooseType(), x, now, _random, Settings));
+            _nextSpawn = now + Settings.SpawnInterval;
         }
     }
 
     private DuckType ChooseType()
     {
         int total = 0;
-        foreach (DuckProfile profile in Profiles)
+        foreach (DuckProfile profile in Settings.Profiles)
             total += profile.Weight;
 
         int roll = _random.Next(total);
-        for (int i = 0; i < Profiles.Length; i++)
+        for (int i = 0; i < Settings.Profiles.Length; i++)
         {
-            roll -= Profiles[i].Weight;
+            roll -= Settings.Profiles[i].Weight;
             if (roll < 0)
                 return (DuckType)i;
         }
@@ -96,7 +104,8 @@ internal sealed class GameEngine
 
     public ShotResult? Shoot(Point point, double now, SpriteManager sprites)
     {
-        if (Ended || point.X < 0 || point.X >= Width || point.Y < 0 || point.Y >= SkyHeight)
+        if (Ended || !double.IsFinite(point.X) || !double.IsFinite(point.Y) ||
+            point.X < 0 || point.X >= Width || point.Y < 0 || point.Y >= SkyHeight)
             return null;
 
         // Zásah patří snímku, který hráč vidí, čas comba okamžiku stisku.
@@ -109,19 +118,19 @@ internal sealed class GameEngine
         for (int i = _ducks.Count - 1; i >= 0; i--)
         {
             Duck duck = _ducks[i];
-            if (!duck.IntersectsShot(point, HitRadius, sprites))
+            if (!duck.IntersectsShot(point, Settings.HitRadius, sprites))
                 continue;
 
             _hitTypes.Add(duck.Type);
             hitPosition = duck.Position;
             duck.Hit(now);
-            if (!AllowMultipleHits)
+            if (!Settings.AllowMultipleHits)
                 break;
         }
 
         if (_hitTypes.Count == 0)
-            _deadline -= MissPenalty;
-        int points = Score.RecordShot(_hitTypes, now);
+            _deadline -= Settings.MissPenalty;
+        long points = Score.RecordShot(_hitTypes, now);
         foreach (Duck duck in _ducks)
             duck.Scare(point, now);
 

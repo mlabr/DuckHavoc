@@ -8,6 +8,7 @@ internal enum DuckState { Spawning, Flying, Scared, Escaping, Hit, Falling, Remo
 
 internal sealed class Duck
 {
+    private readonly GameSettings _settings;
     private readonly double _escapeAt;
     private readonly int _phase;
     private Vector _direction = new(0, -1);
@@ -24,14 +25,15 @@ internal sealed class Duck
     public bool Mirrored { get; private set; }
     public int Frame { get; private set; }
 
-    public Duck(DuckType type, double x, double now, Random random)
+    public Duck(DuckType type, double x, double now, Random random, GameSettings settings)
     {
+        _settings = settings;
         Type = type;
-        Position = new Point(x, Math.Max(Height, SkyHeight + Radius));
+        Position = new Point(x, Math.Max(Height, SkyHeight + _settings.Radius));
         _phase = random.Next(FlightCycle.Length);
         _escapeAt = now + (type == DuckType.Gold
-            ? GoldFlightTime
-            : MinFlightTime + random.NextDouble() * (MaxFlightTime - MinFlightTime));
+            ? _settings.GoldFlightTime
+            : _settings.MinFlightTime + random.NextDouble() * (_settings.MaxFlightTime - _settings.MinFlightTime));
         Animate(now);
     }
 
@@ -42,17 +44,17 @@ internal sealed class Duck
         get
         {
             if (_direction.Y <= 0 || !IsActive)
-                return new Matrix(DuckScale, 0, 0, DuckScale, Position.X, Position.Y);
+                return new Matrix(_settings.DuckScale, 0, 0, _settings.DuckScale, Position.X, Position.Y);
 
-            double turn = Mirrored ? -DuckScale : DuckScale;
+            double turn = Mirrored ? -_settings.DuckScale : _settings.DuckScale;
             return new Matrix(0, turn, -turn, 0, Position.X, Position.Y);
         }
     }
 
     public bool IntersectsShot(Point shot, double radius, SpriteManager sprites)
     {
-        if (!IsActive || Math.Abs(shot.X - Position.X) > Radius + radius ||
-            Math.Abs(shot.Y - Position.Y) > Radius + radius)
+        if (!IsActive || Math.Abs(shot.X - Position.X) > _settings.Radius + radius ||
+            Math.Abs(shot.Y - Position.Y) > _settings.Radius + radius)
             return false;
 
         Matrix toMask = Transform.Invert() * Matrix.CreateTranslation(Anchor, Anchor);
@@ -62,7 +64,7 @@ internal sealed class Duck
 
         // Při vzletu a odletu se počítá pouze viditelná část snímku.
         Rect sky = new Rect(0, 0, Width, SkyHeight).TransformToAABB(toMask);
-        return sprites.IntersectsCircle(Frame, Mirrored, center, radius / DuckScale, sky);
+        return sprites.IntersectsCircle(Frame, Mirrored, center, radius / _settings.DuckScale, sky);
     }
 
     public void Hit(double now)
@@ -78,11 +80,11 @@ internal sealed class Duck
             return;
 
         Vector away = Position - shot;
-        if (away.Length > ScareRadius)
+        if (_settings.ScareDuration == 0 || _settings.ScareRadius == 0 || away.Length > _settings.ScareRadius)
             return;
 
         State = DuckState.Scared;
-        _turnAt = now + ScareDuration;
+        _turnAt = now + _settings.ScareDuration;
         SetDirection(away.X < 0 ? -1 : 1, away.Y < 0 ? -1 : 1);
     }
 
@@ -100,7 +102,7 @@ internal sealed class Duck
             _direction = new Vector(0, -1);
         }
         else if (State == DuckState.Spawning
-            ? Position.Y <= SkyHeight - Math.Max(LaunchHeight, Radius)
+            ? Position.Y <= SkyHeight - Math.Max(LaunchHeight, _settings.Radius)
             : now >= _turnAt)
         {
             Steer(now, random);
@@ -108,12 +110,12 @@ internal sealed class Duck
 
         double speed = State switch
         {
-            DuckState.Spawning or DuckState.Escaping => VerticalSpeed,
-            DuckState.Scared => (Profiles[(int)Type].Speed + speedBonus) * ScareSpeedFactor,
-            _ => Profiles[(int)Type].Speed + speedBonus
+            DuckState.Spawning or DuckState.Escaping => _settings.VerticalSpeed,
+            DuckState.Scared => (_settings.Profiles[(int)Type].Speed + speedBonus) * _settings.ScareSpeedFactor,
+            _ => _settings.Profiles[(int)Type].Speed + speedBonus
         };
         Position += _direction * (speed * dt);
-        if (State == DuckState.Escaping && Position.Y <= -Radius)
+        if (State == DuckState.Escaping && Position.Y <= -_settings.Radius)
             State = DuckState.Removed;
         else if (State is DuckState.Flying or DuckState.Scared)
             Bounce();
@@ -125,7 +127,7 @@ internal sealed class Duck
     {
         int x = random.Next(2) == 0 ? -1 : 1;
         int y = random.Next(-1, 2);
-        if (random.NextDouble() < VerticalTurnChance)
+        if (random.NextDouble() < _settings.VerticalTurnChance)
             (x, y) = (0, -1);
 
         // V blízkosti kraje se kachna stáčí zpět do volného prostoru.
@@ -140,14 +142,14 @@ internal sealed class Duck
 
         State = DuckState.Flying;
         SetDirection(x, y);
-        double interval = MinTurnInterval + random.NextDouble() * (MaxTurnInterval - MinTurnInterval);
-        _turnAt = now + interval * Profiles[(int)Type].TurnFactor;
+        double interval = _settings.MinTurnInterval + random.NextDouble() * (_settings.MaxTurnInterval - _settings.MinTurnInterval);
+        _turnAt = now + interval * _settings.Profiles[(int)Type].TurnFactor;
     }
 
     private void Bounce()
     {
-        double x = Math.Clamp(Position.X, Radius, Width - Radius);
-        double y = Math.Clamp(Position.Y, Radius, SkyHeight - Radius);
+        double x = Math.Clamp(Position.X, _settings.Radius, Width - _settings.Radius);
+        double y = Math.Clamp(Position.Y, _settings.Radius, SkyHeight - _settings.Radius);
         if (x == Position.X && y == Position.Y)
             return;
 
@@ -172,7 +174,7 @@ internal sealed class Duck
 
     private void Animate(double now)
     {
-        _wingFrame = FlightCycle[((int)(now / FrameDuration) + _phase) % FlightCycle.Length];
+        _wingFrame = FlightCycle[((int)(now / _settings.FrameDuration) + _phase) % FlightCycle.Length];
         Frame = FlightRow + _wingFrame;
     }
 
@@ -185,9 +187,9 @@ internal sealed class Duck
         State = DuckState.Falling;
         Frame = now < _hitAt + TumbleEnd ? 16 : 17;
         dt = Math.Min(dt, now - fallAt);
-        Position = Position.WithY(Position.Y + _fallSpeed * dt + Gravity * dt * dt / 2);
-        _fallSpeed += Gravity * dt;
-        if (Position.Y >= SkyHeight + Radius)
+        Position = Position.WithY(Position.Y + _fallSpeed * dt + _settings.Gravity * dt * dt / 2);
+        _fallSpeed += _settings.Gravity * dt;
+        if (Position.Y >= SkyHeight + _settings.Radius)
             State = DuckState.Removed;
     }
 }
